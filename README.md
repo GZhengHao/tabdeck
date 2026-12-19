@@ -12,7 +12,7 @@ A better ⌘Tab for macOS: switch between **windows** (AltTab-style), plus an **
 curl -fsSL https://raw.githubusercontent.com/GZhengHao/tabdeck/main/install.sh | bash
 ```
 
-也可以在 [Releases](https://github.com/GZhengHao/tabdeck/releases) 下载 DMG，拖进「应用程序」。App 没有经过 Apple 公证，用 DMG 安装时首次打开需要右键 →「打开」；上面的一键安装没有这个问题。
+也可以在 [Releases](https://github.com/GZhengHao/tabdeck/releases) 下载 DMG，拖进「应用程序」。App 还没有经过 Apple 公证，用 DMG 安装时第一次打开会被拦，到「系统设置 → 隐私与安全性」点「仍要打开」即可；上面的一键安装没有这个问题。
 
 首次启动需要在「系统设置 → 隐私与安全性」中开启：
 - **辅助功能**（必须）：拦截快捷键、读取和操作窗口
