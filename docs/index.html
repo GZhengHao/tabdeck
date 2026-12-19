@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TabDeck: a better ⌘Tab for macOS, with an iPhone-style app manager</title>
+<meta name="description" content="Free, open-source macOS app. Switch between windows with live thumbnails, see every app that's still running (even without a window), and quit the ones you forgot with a swipe. CPU, GPU and memory per app. macOS 14+.">
+<link rel="canonical" href="https://gzhenghao.github.io/tabdeck/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TabDeck">
+<meta property="og:title" content="TabDeck: a better ⌘Tab for macOS">
+<meta property="og:description" content="Per-window ⌘Tab switcher plus an iPhone-style background app manager. Free and open source.">
+<meta property="og:url" content="https://gzhenghao.github.io/tabdeck/">
+<meta property="og:image" content="https://gzhenghao.github.io/tabdeck/icon.png">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TabDeck","url":"https://gzhenghao.github.io/tabdeck/","operatingSystem":"macOS 14 or later","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"downloadUrl":"https://github.com/GZhengHao/tabdeck/releases/latest","codeRepository":"https://github.com/GZhengHao/tabdeck","license":"https://opensource.org/licenses/MIT","softwareVersion":"1.0.0"}</script>
+<script>
+  // 跟随浏览器语言；?lang=zh / ?lang=en 可强制
+  (function(){
+    var q = new URLSearchParams(location.search).get('lang');
+    var l = q || localStorage.getItem('tabdeck-lang') || ((navigator.language || '').toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en');
+    document.documentElement.dataset.lang = l === 'zh' ? 'zh' : 'en';
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+  })();
+</script>
+<style>
+:root{
+  --bg:#07090a; --bg2:#0d1112; --card:rgba(255,255,255,.045); --line:rgba(255,255,255,.09);
+  --text:#e8ecea; --muted:#9aa5a0; --faint:#5f6b66; --green:#30d158; --green-dim:rgba(48,209,88,.14);
+  --red:#ff6b5e; --orange:#ff9f0a;
+  --radius:18px; --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html[data-lang=en] .zh, html[data-lang=zh] .en{display:none!important}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+code,.mono{font-family:var(--mono)}
+
+nav{position:sticky;top:0;z-index:10;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);background:rgba(7,9,10,.72);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:14px;height:56px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.01em}
+.brand img{width:28px;height:28px}
+nav .sp{flex:1}
+nav a.link{color:var(--muted);font-size:14px}
+nav a.link:hover{color:var(--text)}
+.lang{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:99px;padding:4px 12px;font:13px var(--mono);cursor:pointer}
+.lang:hover{color:var(--text);border-color:var(--faint)}
+
+.hero{position:relative;padding:80px 0 72px}
+.hero:before{content:"";position:absolute;inset:-200px 0 auto;height:700px;background:radial-gradient(600px 380px at 72% 40%,rgba(48,209,88,.13),transparent 70%);pointer-events:none}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:center;position:relative}
+.tag{display:inline-flex;align-items:center;gap:8px;font:12px var(--mono);color:var(--green);border:1px solid rgba(48,209,88,.35);border-radius:99px;padding:4px 12px;margin-bottom:22px}
+.tag i{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+h1{font-size:clamp(36px,5.2vw,58px);line-height:1.08;letter-spacing:-.035em;font-weight:750}
+h1 .g{color:var(--green)}
+.lead{margin-top:20px;font-size:19px;color:var(--muted);max-width:34em}
+.cmd{margin-top:32px;display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 16px;max-width:560px}
+.cmd code{flex:1;min-width:0;font-size:13px;color:#cfe;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.cmd code::-webkit-scrollbar{display:none}
+.cmd code b{color:var(--green);font-weight:400}
+.copy{flex:none;border:0;border-radius:10px;background:var(--green);color:#03140a;font-weight:650;font-size:13px;padding:9px 14px;cursor:pointer}
+.copy.ok{background:#1f7a3a;color:#fff}
+.ctas{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-size:14px;font-weight:550;background:var(--card)}
+.btn:hover{border-color:var(--faint)}
+.meta{font-size:13px;color:var(--faint);margin-left:4px}
+
+/* 桌面 + 液态玻璃面板示意 */
+.desk{position:relative;border-radius:24px;padding:26px 22px;overflow:hidden;
+  background:radial-gradient(120% 90% at 15% 10%,#3a7bd5 0%,transparent 55%),radial-gradient(90% 80% at 95% 85%,#30d158 0%,transparent 55%),radial-gradient(80% 70% at 70% 15%,#ff9f0a 0%,transparent 50%),linear-gradient(160deg,#1c2b4a,#0d1a14);
+  box-shadow:0 30px 80px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.1)}
+.glass{background:rgba(255,255,255,.86);backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6);
+  border:.5px solid rgba(255,255,255,.7);box-shadow:0 4px 18px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.9);color:#1d1d1f}
+.mp{width:100%;max-width:330px;margin:0 auto;display:grid;gap:8px}
+.mp .m{border-radius:20px;padding:10px 12px}
+.mp .head{display:flex;align-items:center;gap:10px}
+.mp .ic{width:34px;height:34px;border-radius:50%;background:linear-gradient(#3ddc6a,#28b04b);display:grid;place-items:center;box-shadow:0 0 14px rgba(48,209,88,.45)}
+.mp .t{font-weight:650;font-size:14px;line-height:1.2}
+.mp .s{font:10.5px var(--mono);color:#6e6e73}
+.mp .s i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:4px}
+.mp .kbd{margin-left:auto;font:600 10.5px var(--mono);color:#6e6e73;background:rgba(0,0,0,.06);border-radius:99px;padding:3px 8px}
+.mp .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mp .tile{border-radius:18px;padding:9px 11px}
+.mp .tile small{display:block;font-size:9px;color:#6e6e73}
+.mp .tile b{font-size:15px;font-weight:650}
+.mp svg.spark{display:block;width:100%;height:16px;margin-top:2px}
+.mp .list{border-radius:20px;padding:8px}
+.mp .lh{display:flex;align-items:center;font-size:11.5px;font-weight:650;padding:2px 6px 6px}
+.mp .seg{margin-left:auto;display:flex;font:500 9.5px -apple-system,sans-serif;background:rgba(0,0,0,.06);border-radius:6px;overflow:hidden}
+.mp .seg span{padding:2px 6px}.mp .seg .on{background:#0a84ff;color:#fff;border-radius:6px}
+.row{position:relative;height:42px;border-radius:12px;overflow:hidden}
+.row .under{position:absolute;inset:0;display:flex;align-items:center;padding:0 14px;font-size:11px;font-weight:650;color:#c0392b;background:rgba(255,59,48,.18)}
+.row .fg{position:absolute;inset:0;display:flex;align-items:center;gap:9px;padding:0 8px;background:transparent;border-radius:12px}
+.row.cur .fg{background:rgba(48,209,88,.16)}
+.row.swipe .fg{background:#fff;animation:swipe 5s ease-in-out infinite}
+@keyframes swipe{0%,30%{transform:translateX(0)}50%,62%{transform:translateX(92px)}75%,100%{transform:translateX(0)}}
+.row .ai{width:26px;height:26px;border-radius:7px;flex:none}
+.row .an{font-size:12.5px;font-weight:550;line-height:1.2}
+.row .am{font:9.5px var(--mono);color:#6e6e73}
+.row .am .w{color:#b86100}
+.mp .foot{display:flex;gap:8px;align-items:center}
+.mp .pill{border-radius:99px;padding:7px 12px;font-size:11.5px;font-weight:550}
+.mp .circ{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:13px}
+.mp .foot .sp{flex:1}
+
+section{padding:84px 0}
+.kicker{font:12px var(--mono);color:var(--green);letter-spacing:.08em;text-transform:uppercase}
+h2{margin-top:10px;font-size:clamp(28px,3.6vw,40px);line-height:1.15;letter-spacing:-.025em;font-weight:720}
+.sub{margin-top:12px;color:var(--muted);max-width:42em}
+
+/* 切换器示意 */
+.sw{margin-top:40px;border-radius:24px;padding:40px 20px;overflow:hidden;
+  background:radial-gradient(70% 90% at 10% 0%,#5856d6 0%,transparent 60%),radial-gradient(70% 90% at 100% 100%,#30d158 0%,transparent 55%),linear-gradient(160deg,#151a2e,#0b1410);border:1px solid rgba(255,255,255,.1)}
+.swp{max-width:780px;margin:0 auto;border-radius:30px;padding:18px 18px 12px}
+.cards{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.card{width:150px;border-radius:16px;padding:6px 6px 8px;text-align:center}
+.card.sel{background:rgba(48,209,88,.14);box-shadow:inset 0 0 0 1.5px rgba(48,209,88,.75)}
+.thumb{height:92px;border-radius:10px;background:#f2f2f7;border:1px solid rgba(0,0,0,.06);position:relative;overflow:hidden}
+.thumb .bar{height:12px;background:#e5e5ea}
+.thumb .ln{height:5px;margin:7px 10px 0;border-radius:3px;background:#d1d1d6}
+.thumb .ln.s{width:55%}
+.thumb.empty{display:grid;place-items:center;background:#e9e9ee}
+.thumb .big{width:40px;height:40px;border-radius:10px}
+.cap{margin-top:6px;font-size:11px;color:#1d1d1f;display:flex;gap:5px;justify-content:center;align-items:center}
+.cap .d{width:13px;height:13px;border-radius:3px}
+.badge{font:600 9px var(--mono);color:#b86100;background:rgba(255,159,10,.16);border-radius:99px;padding:1px 6px}
+.keys{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:flex-end;font-size:10.5px;color:#6e6e73}
+.keys kbd{font:600 9.5px var(--mono);background:rgba(0,0,0,.07);border-radius:5px;padding:1px 5px;margin-right:3px;color:#3a3a3c}
+
+.grid{margin-top:40px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.feat{border:1px solid var(--line);border-radius:var(--radius);padding:22px;background:var(--card)}
+.feat svg{width:26px;height:26px;stroke:var(--green);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.feat h3{margin-top:14px;font-size:16px;font-weight:650}
+.feat p{margin-top:6px;font-size:14px;color:var(--muted)}
+
+/* 对比表 */
+.tablewrap{margin-top:36px;overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:720px}
+th,td{padding:13px 16px;text-align:center;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;color:var(--muted)}
+thead th{font-weight:650;font-size:13px;color:var(--text)}
+thead th small{display:block;font:11px var(--mono);color:var(--faint);font-weight:400}
+th.us{color:var(--green)}
+td.us{background:rgba(48,209,88,.06)}
+tbody tr:last-child td{border-bottom:0}
+.y{color:var(--green)}.n{color:var(--faint)}.p{color:var(--orange);font-size:12.5px}
+.note{margin-top:12px;font-size:12.5px;color:var(--faint);max-width:56em}
+
+.steps{margin-top:36px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.box{border:1px solid var(--line);border-radius:var(--radius);padding:24px;background:var(--card)}
+.box h3{font-size:16px;font-weight:650;display:flex;align-items:center;gap:8px}
+.box .rec{font:11px var(--mono);color:var(--green);border:1px solid rgba(48,209,88,.4);border-radius:99px;padding:1px 8px}
+.box p,.box li{font-size:14px;color:var(--muted)}
+.box ol{margin:10px 0 0 18px}
+.box .cmd{margin-top:14px;max-width:none}
+
+.faq{margin-top:32px;border-top:1px solid var(--line)}
+details{border-bottom:1px solid var(--line);padding:18px 4px}
+summary{cursor:pointer;font-weight:600;list-style:none;display:flex;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";margin-left:auto;color:var(--faint);font-family:var(--mono)}
+details[open] summary:after{content:"−"}
+details p{margin-top:10px;color:var(--muted);font-size:15px;max-width:46em}
+details code{font-size:13px;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:#cfe}
+
+footer{border-top:1px solid var(--line);padding:36px 0 48px;color:var(--faint);font-size:13px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+footer .sp{flex:1}
+footer a:hover{color:var(--text)}
+
+@media (max-width:860px){
+  .hero{padding:56px 0 40px}
+  .hero .wrap,.grid,.steps{grid-template-columns:minmax(0,1fr)}
+  section{padding:60px 0}
+  nav a.link.hide-s{display:none}
+  .card{width:128px}
+}
+@media (max-width:420px){ .wrap{padding:0 16px} .lead{font-size:17px} .desk{padding:18px 12px} }
+@media (prefers-reduced-motion:reduce){ *{animation:none!important} }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icon.png" alt="TabDeck icon" width="28" height="28"><span>TabDeck</span></a>
+    <span class="sp"></span>
+    <a class="link hide-s" href="#features"><span class="en">Features</span><span class="zh">功能</span></a>
+    <a class="link hide-s" href="#compare"><span class="en">Compare</span><span class="zh">对比</span></a>
+    <a class="link hide-s" href="#install"><span class="en">Install</span><span class="zh">安装</span></a>
+    <a class="link" href="https://github.com/GZhengHao/tabdeck">GitHub</a>
+    <button class="lang" data-switch><span class="en">中文</span><span class="zh">EN</span></button>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <div class="tag"><i></i><span class="en">Free · open source · macOS 14+</span><span class="zh">免费 · 开源 · macOS 14+</span></div>
+      <h1 class="en">⌘Tab, but for<br>every window.<br><span class="g">And nothing left running by accident.</span></h1>
+      <h1 class="zh">按窗口切换的 ⌘Tab，<br><span class="g">再也不会忘了<br>哪些应用还开着。</span></h1>
+      <p class="lead en">TabDeck replaces ⌘Tab with a per-window switcher, and adds what macOS never had: an iPhone-style view of every app still running, even the ones with no window, and a swipe to quit them.</p>
+      <p class="lead zh">TabDeck 把 ⌘Tab 换成按窗口切换，再补上 macOS 一直没有的东西：像 iPhone 那样一眼看到所有还在后台跑的应用，连没有窗口的都在，滑一下就能退出。</p>
+      <div class="cmd"><code><b>$</b> curl -fsSL https://raw.githubusercontent.com/GZhengHao/tabdeck/main/install.sh | bash</code><button class="copy" data-copy="curl -fsSL https://raw.githubusercontent.com/GZhengHao/tabdeck/main/install.sh | bash"><span class="en">Copy</span><span class="zh">复制</span></button></div>
+      <div class="ctas">
+        <a class="btn" href="https://github.com/GZhengHao/tabdeck/releases/latest"><span class="en">Download DMG</span><span class="zh">下载 DMG</span></a>
+        <a class="btn" href="https://github.com/GZhengHao/tabdeck"><span class="en">Star on GitHub</span><span class="zh">GitHub 上加星</span></a>
+        <span class="meta"><a href="https://github.com/GZhengHao/tabdeck/releases/latest" class="mono" style="color:var(--green)">v1.0.0</a> · <span class="en">Apple Silicon &amp; Intel</span><span class="zh">Apple 芯片和 Intel</span></span>
+      </div>
+    </div>
+
+    <div class="desk" aria-hidden="true">
+      <div class="mp">
+        <div class="m glass head">
+          <div class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M12 2 2 7l10 5 10-5z"/><path d="m2 12 10 5 10-5" fill="none" stroke="#fff" stroke-width="2"/><path d="m2 17 10 5 10-5" fill="none" stroke="#fff" stroke-width="2"/></svg></div>
+          <div><div class="t">TabDeck</div><div class="s"><i></i><span class="en">7 apps · 6.4 GB</span><span class="zh">7 个应用 · 6.4 GB</span></div></div>
+          <span class="kbd">⌘Tab</span>
+        </div>
+        <div class="tiles">
+          <div class="tile glass"><small>CPU · 10</small><b id="cpu">14%</b><svg class="spark" viewBox="0 0 100 16" preserveAspectRatio="none"><polyline id="sp1" fill="none" stroke="#30d158" stroke-width="1.6" points=""/></svg></div>
+          <div class="tile glass"><small>GPU</small><b id="gpu">9%</b><svg class="spark" viewBox="0 0 100 16" preserveAspectRatio="none"><polyline id="sp2" fill="none" stroke="#30d158" stroke-width="1.6" points=""/></svg></div>
+          <div class="tile glass"><small class="en">Memory</small><small class="zh">内存</small><b>11.2/16G</b><svg class="spark" viewBox="0 0 100 16" preserveAspectRatio="none"><polyline fill="none" stroke="#30d158" stroke-width="1.6" points="0,6 20,6 40,5 60,6 80,5 100,5"/></svg></div>
+        </div>
+        <div class="list glass">
+          <div class="lh"><span class="en">Running</span><span class="zh">正在运行</span><span class="seg"><span class="on en">Recent</span><span class="on zh">最近</span><span class="en">Mem</span><span class="zh">内存</span><span>CPU</span><span>GPU</span></span></div>
+          <div class="row cur"><div class="fg"><div class="ai" style="background:linear-gradient(#5ac8fa,#007aff)"></div><div><div class="an">Safari</div><div class="am">1.4 GB · <span class="en">in use</span><span class="zh">正在使用</span></div></div></div></div>
+          <div class="row"><div class="fg"><div class="ai" style="background:linear-gradient(#5e5ce6,#3634a3)"></div><div><div class="an">Xcode</div><div class="am">2.1 GB CPU 6% · <span class="en">12 min ago</span><span class="zh">12 分钟前</span></div></div></div></div>
+          <div class="row swipe"><div class="under">✕ <span class="en">&nbsp;Quit</span><span class="zh">&nbsp;退出</span></div><div class="fg"><div class="ai" style="background:linear-gradient(#ff9f0a,#ff6b00)"></div><div><div class="an">Preview ☾</div><div class="am">310 MB · <span class="w en">3 h ago</span><span class="w zh">3 小时前</span></div></div></div></div>
+          <div class="row"><div class="fg"><div class="ai" style="background:linear-gradient(#34c759,#248a3d)"></div><div><div class="an">Spotify</div><div class="am">520 MB · <span class="en">40 min ago</span><span class="zh">40 分钟前</span></div></div></div></div>
+        </div>
+        <div class="foot"><span class="pill glass">▦ <span class="en">Overview</span><span class="zh">后台总览</span></span><span class="sp"></span><span class="circ glass">⚙</span><span class="circ glass">⏻</span></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="switcher" style="padding-top:40px">
+  <div class="wrap">
+    <div class="kicker"><span class="en">The switcher</span><span class="zh">切换器</span></div>
+    <h2 class="en">Every window. Every app. Even the invisible ones.</h2>
+    <h2 class="zh">每个窗口、每个应用，连“看不见的”也在。</h2>
+    <p class="sub en">Hold ⌘ and tap Tab. Each window gets a live thumbnail sized to its shape; minimized, hidden and other-desktop windows are marked. Apps running with no window at all get a card too, because those are the ones you forget.</p>
+    <p class="sub zh">按住 ⌘ 连按 Tab。每个窗口一张实时缩略图，宽窄跟着窗口走；最小化、隐藏、在其他桌面的都有标记。没有窗口却还在运行的应用也有自己的卡片，因为最容易被忘掉的就是它们。</p>
+    <div class="sw" aria-hidden="true">
+      <div class="swp glass">
+        <div class="cards">
+          <div class="card sel"><div class="thumb"><div class="bar"></div><div class="ln"></div><div class="ln s"></div><div class="ln"></div><div class="ln s"></div></div><div class="cap"><span class="d" style="background:#007aff"></span>Safari</div></div>
+          <div class="card"><div class="thumb"><div class="bar"></div><div class="ln s"></div><div class="ln"></div><div class="ln"></div></div><div class="cap"><span class="d" style="background:#5e5ce6"></span>Xcode</div></div>
+          <div class="card"><div class="thumb" style="opacity:.6"><div class="bar"></div><div class="ln"></div><div class="ln s"></div></div><div class="cap"><span class="d" style="background:#8e8e93"></span>Notes <span class="badge">min</span></div></div>
+          <div class="card"><div class="thumb empty"><div class="big" style="background:linear-gradient(#ff9f0a,#ff6b00)"></div></div><div class="cap"><span class="d" style="background:#ff9f0a"></span>Preview <span class="badge"><span class="en">no window</span><span class="zh">无窗口</span></span></div></div>
+        </div>
+        <div class="keys"><span><kbd>Q</kbd><span class="en">quit</span><span class="zh">退出</span></span><span><kbd>W</kbd><span class="en">close</span><span class="zh">关窗</span></span><span><kbd>M</kbd><span class="en">minimize</span><span class="zh">最小化</span></span><span><kbd>`</kbd><span class="en">same app</span><span class="zh">同应用</span></span><span><kbd>P</kbd><span class="en">protect</span><span class="zh">保护</span></span><span><kbd>Esc</kbd><span class="en">cancel</span><span class="zh">取消</span></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <div class="kicker"><span class="en">Features</span><span class="zh">功能</span></div>
+    <h2 class="en">A switcher, a task manager and a system monitor, in one menu bar icon.</h2>
+    <h2 class="zh">切换器、后台管理、系统监控，一个菜单栏图标全包了。</h2>
+    <div class="grid">
+      <div class="feat"><svg viewBox="0 0 24 24"><path d="M4 12h12"/><path d="m12 8 4 4-4 4"/><rect x="18" y="5" width="3" height="14" rx="1"/></svg>
+        <h3 class="en">Swipe right to quit</h3><h3 class="zh">右滑退出，左滑保护</h3>
+        <p class="en">Every running app is listed right in the menu bar panel. Swipe right to quit, left to protect it from cleanups. No submenus.</p>
+        <p class="zh">菜单栏面板直接列出所有运行中的应用。右滑退出，左滑保护（不会被一键清理），不用点进二级菜单。</p></div>
+      <div class="feat"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <h3 class="en">Knows what you forgot</h3><h3 class="zh">知道你忘了什么</h3>
+        <p class="en">Remembers when you last used each app, even across restarts. One click quits everything windowless or idle for hours.</p>
+        <p class="zh">记得每个应用上次用是什么时候，重启也不丢。一键退出所有没窗口的、或闲置好几个小时的应用。</p></div>
+      <div class="feat"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+        <h3 class="en">Undo any cleanup</h3><h3 class="zh">清理可以撤销</h3>
+        <p class="en">Quit too much? Undo reopens them. Recently quit apps stay one click away.</p>
+        <p class="zh">清多了？点撤销就重新打开。最近退出的应用一键就能再开。</p></div>
+      <div class="feat"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 5-7 4 5"/><path d="M3 21h18"/></svg>
+        <h3 class="en">CPU, GPU, memory per app</h3><h3 class="zh">每个应用的 CPU、GPU、内存</h3>
+        <p class="en">Helper processes are counted toward the app that owns them. Tap a gauge for per-core load, top apps and memory breakdown.</p>
+        <p class="zh">Helper 子进程算到所属的应用头上。点开仪表看每个核心、最占资源的应用、内存构成。</p></div>
+      <div class="feat"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="13" rx="2"/><path d="M9 11l6 4M15 11l-6 4"/></svg>
+        <h3 class="en">Quit on last window close</h3><h3 class="zh">关掉最后一个窗口就退出</h3>
+        <p class="en">Pick apps that should behave like Windows: close the last window and the app quits too.</p>
+        <p class="zh">选几个应用让它们像 Windows 那样：最后一个窗口关掉，应用也跟着退出。</p></div>
+      <div class="feat"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <h3 class="en">Guard rails</h3><h3 class="zh">防误操作</h3>
+        <p class="en">Protected apps need ⌘Q twice. A heads-up when memory pressure is high, naming the apps responsible.</p>
+        <p class="zh">受保护的应用要连按两次 ⌘Q 才退出。内存吃紧时提醒你，并点名是谁占得最多。</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <div class="kicker"><span class="en">Compared</span><span class="zh">对比</span></div>
+    <h2 class="en">Most tools do one half. TabDeck does both.</h2>
+    <h2 class="zh">别的工具只做一半，TabDeck 两半都做。</h2>
+    <p class="sub en">Window switchers help you get to an app. Quit-all utilities help you get rid of apps. Neither tells you which apps you forgot, or why your Mac is slow.</p>
+    <p class="sub zh">窗口切换器帮你切到应用，“一键全退”工具帮你关掉应用，但都不会告诉你忘了开着哪些、Mac 为什么变慢。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th></th>
+          <th class="us">TabDeck<small class="en">free</small><small class="zh">免费</small></th>
+          <th>AltTab<small class="en">free</small><small class="zh">免费</small></th>
+          <th>Witch / Contexts<small class="en">paid</small><small class="zh">付费</small></th>
+          <th><span class="en">Quit-all utilities</span><span class="zh">“一键全退”类工具</span><small class="en">various</small><small class="zh">各家不同</small></th>
+        </tr></thead>
+        <tbody>
+          <tr><td><span class="en">Per-window ⌘Tab switcher</span><span class="zh">按窗口的 ⌘Tab 切换</span></td><td class="us y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">—</td></tr>
+          <tr><td><span class="en">Quit / close from the switcher</span><span class="zh">在切换器里直接退出、关窗</span></td><td class="us y">✓</td><td class="y">✓</td><td class="p"><span class="en">varies</span><span class="zh">不一</span></td><td class="n">—</td></tr>
+          <tr><td><span class="en">List of every running app, one tap to quit</span><span class="zh">列出所有运行中的应用，一下就能退出</span></td><td class="us y">✓</td><td class="n">—</td><td class="n">—</td><td class="y">✓</td></tr>
+          <tr><td><span class="en">Memory / CPU per app</span><span class="zh">每个应用的内存、CPU</span></td><td class="us y">✓ <span class="en">+ GPU</span><span class="zh">+ GPU</span></td><td class="n">—</td><td class="n">—</td><td class="p"><span class="en">some</span><span class="zh">部分</span></td></tr>
+          <tr><td><span class="en">How long since you last used it</span><span class="zh">多久没用了</span></td><td class="us y">✓</td><td class="n">—</td><td class="n">—</td><td class="p"><span class="en">some</span><span class="zh">部分</span></td></tr>
+          <tr><td><span class="en">Clean up windowless / idle apps</span><span class="zh">清理无窗口、闲置应用</span></td><td class="us y">✓</td><td class="n">—</td><td class="n">—</td><td class="p"><span class="en">some</span><span class="zh">部分</span></td></tr>
+          <tr><td><span class="en">Undo a cleanup</span><span class="zh">清理后撤销</span></td><td class="us y">✓</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+          <tr><td><span class="en">System CPU / GPU / memory-pressure monitor</span><span class="zh">系统 CPU / GPU / 内存压力监控</span></td><td class="us y">✓</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+          <tr><td><span class="en">Open source</span><span class="zh">开源</span></td><td class="us y">✓ MIT</td><td class="y">✓ GPL-3.0</td><td class="n">—</td><td class="p"><span class="en">some</span><span class="zh">部分</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note en">Based on each product's public description as of December 2026; they change over time. AltTab is excellent and far more configurable as a switcher; if switching is all you need, it's a great choice.</p>
+    <p class="note zh">依据各产品截至 2026 年 12 月的公开介绍，之后可能会变。AltTab 作为切换器非常优秀、选项也多得多；如果你只需要切换窗口，它是很好的选择。</p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="kicker"><span class="en">Install</span><span class="zh">安装</span></div>
+    <h2 class="en">Ten seconds, no warnings.</h2><h2 class="zh">十秒装好，没有警告。</h2>
+    <div class="steps">
+      <div class="box">
+        <h3><span class="en">One command</span><span class="zh">一行命令</span><span class="rec"><span class="en">recommended</span><span class="zh">推荐</span></span></h3>
+        <p class="en">Paste into Terminal. It downloads the latest release, checks its SHA-256, installs to Applications and opens it. Run it again any time to upgrade.</p>
+        <p class="zh">粘贴到「终端」。它会下载最新版、校验 SHA-256、装进「应用程序」并打开。以后再运行一次就是升级。</p>
+        <div class="cmd"><code><b>$</b> curl -fsSL https://raw.githubusercontent.com/GZhengHao/tabdeck/main/install.sh | bash</code><button class="copy" data-copy="curl -fsSL https://raw.githubusercontent.com/GZhengHao/tabdeck/main/install.sh | bash"><span class="en">Copy</span><span class="zh">复制</span></button></div>
+      </div>
+      <div class="box">
+        <h3><span class="en">Or download the DMG</span><span class="zh">或者下载 DMG</span></h3>
+        <ol class="en">
+          <li><a href="https://github.com/GZhengHao/tabdeck/releases/latest" style="color:var(--green)">Download</a> and drag TabDeck to Applications.</li>
+          <li>The app isn't notarized yet, so macOS warns on first launch. Click <b>Done</b>.</li>
+          <li>Open System Settings → Privacy &amp; Security → <b>Open Anyway</b>.</li>
+        </ol>
+        <ol class="zh">
+          <li><a href="https://github.com/GZhengHao/tabdeck/releases/latest" style="color:var(--green)">下载</a>后把 TabDeck 拖进「应用程序」。</li>
+          <li>App 还没有经过 Apple 公证，第一次打开会被拦，点「完成」。</li>
+          <li>打开「系统设置 → 隐私与安全性」，点「仍要打开」。</li>
+        </ol>
+        <p style="margin-top:12px" class="en">Then grant <b>Accessibility</b> (required) and <b>Screen Recording</b> (optional, for thumbnails).</p>
+        <p style="margin-top:12px" class="zh">然后开启<b>辅助功能</b>（必须）和<b>屏幕录制</b>（可选，用于缩略图）权限。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="faq" style="padding-top:20px">
+  <div class="wrap">
+    <div class="kicker">FAQ</div>
+    <h2 class="en">Questions</h2><h2 class="zh">常见问题</h2>
+    <div class="faq">
+      <details><summary><span class="en">What happens to the system ⌘Tab?</span><span class="zh">系统自带的 ⌘Tab 会怎样？</span></summary>
+        <p class="en">While TabDeck runs with ⌘Tab as its shortcut, the system switcher is turned off; it comes back the moment TabDeck quits. If TabDeck is ever force-killed, open it and quit it normally to restore it. You can also pick a different shortcut.</p>
+        <p class="zh">TabDeck 用 ⌘Tab 作快捷键时会暂时关掉系统切换器，TabDeck 一退出就恢复。万一 TabDeck 被强制结束，重新打开再正常退出即可。也可以换成别的快捷键。</p></details>
+      <details><summary><span class="en">Will quitting lose my unsaved work?</span><span class="zh">退出会丢掉没保存的内容吗？</span></summary>
+        <p class="en">No. Quit is a normal quit, so apps still ask to save. Only Force Quit, which you choose explicitly, skips that.</p>
+        <p class="zh">不会。“退出”是正常退出，应用会照常询问是否保存。只有你明确选择的“强制退出”才会跳过。</p></details>
+      <details><summary><span class="en">Why does it need Accessibility and Screen Recording?</span><span class="zh">为什么要辅助功能和屏幕录制权限？</span></summary>
+        <p class="en">Accessibility lets it catch the shortcut and list, focus and close windows. Screen Recording is only for window thumbnails and titles on other desktops; without it you get app icons. Nothing leaves your Mac.</p>
+        <p class="zh">辅助功能用来拦截快捷键、列出和操作窗口。屏幕录制只用于窗口缩略图和其他桌面的窗口标题，不开就显示图标。所有数据都不离开你的 Mac。</p></details>
+      <details><summary><span class="en">Does it run on Intel Macs and older macOS?</span><span class="zh">支持 Intel 和旧版 macOS 吗？</span></summary>
+        <p class="en">Yes: macOS 14 Sonoma or later, Apple Silicon and Intel. macOS 26 gets the Liquid Glass look; 14 and 15 use standard system materials.</p>
+        <p class="zh">支持：macOS 14 Sonoma 及以上，Apple 芯片和 Intel 都可以。macOS 26 上是液态玻璃界面，14 和 15 用系统标准材质。</p></details>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>TabDeck · MIT License</span><span class="sp"></span>
+    <a href="https://github.com/GZhengHao/tabdeck">GitHub</a>
+    <a href="https://github.com/GZhengHao/tabdeck/releases"><span class="en">Changelog</span><span class="zh">更新日志</span></a>
+    <a href="https://github.com/GZhengHao/tabdeck/issues"><span class="en">Feedback</span><span class="zh">反馈</span></a>
+    <a href="https://gzhenghao.github.io/argus-lid/"><span class="en">Also by us: ArgusLid</span><span class="zh">同作者：ArgusLid</span></a>
+  </div>
+</footer>
+
+<script>
+(function(){
+  document.querySelectorAll('[data-switch]').forEach(function(b){
+    b.onclick = function(){
+      var l = document.documentElement.dataset.lang === 'zh' ? 'en' : 'zh';
+      document.documentElement.dataset.lang = l;
+      document.documentElement.lang = l === 'zh' ? 'zh-CN' : 'en';
+      try { localStorage.setItem('tabdeck-lang', l); } catch(e){}
+    };
+  });
+  document.querySelectorAll('.copy').forEach(function(b){
+    b.onclick = function(){
+      var t = b.dataset.copy;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(function(){
+        var a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select();
+        try { document.execCommand('copy'); } catch(e){} a.remove();
+      }).finally(function(){
+        b.classList.add('ok'); var old = b.innerHTML; b.textContent = '✓';
+        setTimeout(function(){ b.classList.remove('ok'); b.innerHTML = old; }, 1400);
+      });
+    };
+  });
+  // 迷你曲线动起来
+  function walk(n, base, amp){ var a=[], v=base; for(var i=0;i<n;i++){ v=Math.max(2,Math.min(60,v+(Math.random()-.5)*amp)); a.push(v); } return a; }
+  var c = walk(30, 14, 8), g = walk(30, 9, 6);
+  function draw(id, arr){ var el=document.getElementById(id); if(!el) return;
+    el.setAttribute('points', arr.map(function(v,i){ return (i*100/(arr.length-1)).toFixed(1)+','+(15-v/60*14).toFixed(1); }).join(' ')); }
+  function tick(){
+    c.push(Math.max(2,Math.min(60,c[c.length-1]+(Math.random()-.5)*8))); c.shift();
+    g.push(Math.max(2,Math.min(60,g[g.length-1]+(Math.random()-.5)*6))); g.shift();
+    draw('sp1', c); draw('sp2', g);
+    document.getElementById('cpu').textContent = Math.round(c[c.length-1]) + '%';
+    document.getElementById('gpu').textContent = Math.round(g[g.length-1]) + '%';
+  }
+  tick(); setInterval(tick, 1500);
+})();
+</script>
+</body>
+</html>

@@ -4,6 +4,8 @@ macOS 的 ⌘Tab 升级版：**按窗口切换**（类似 AltTab），外加 **i
 
 A better ⌘Tab for macOS: switch between **windows** (AltTab-style), plus an **iPhone-style background app manager** for the apps you forgot were still running. Menu bar app, macOS 14+, Apple Silicon and Intel; Liquid Glass look on macOS 26.
 
+官网 / Website: https://gzhenghao.github.io/tabdeck/
+
 ## 安装 / Install
 
 ```bash
