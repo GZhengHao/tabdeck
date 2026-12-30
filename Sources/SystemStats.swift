@@ -48,7 +48,7 @@ final class SystemStats: ObservableObject {
     func start() {
         sample()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.sample() }
+            Task { @MainActor in if !MenuModel.shared.isSwiping { self?.sample() } }
         }
     }
 

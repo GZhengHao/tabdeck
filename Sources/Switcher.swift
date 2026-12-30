@@ -277,6 +277,7 @@ final class Switcher {
                 .padding(glassMargin)
         ))
         host.switcher = self
+        host.sizingOptions = []            // 窗口大小自己定，省掉每次变化时的整体重新测量
         hosting = host
         p.contentView = host
         return p

@@ -6,7 +6,7 @@
 set -e
 cd "$(dirname "$0")"
 
-VERSION=1.0.0
+VERSION=1.0.1
 BUNDLE_ID=io.github.gzhenghao.TabDeck
 APP=build/TabDeck.app
 

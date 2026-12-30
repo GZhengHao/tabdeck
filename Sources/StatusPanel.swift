@@ -34,6 +34,7 @@ final class StatusPanelController: NSObject, NSWindowDelegate {
                 .padding(.bottom, Self.margin)
                 .frame(maxHeight: .infinity, alignment: .top)
         ))
+        host.sizingOptions = []        // 窗口大小由我们自己定；默认每次变化都会把整个面板重新量一遍，滑动会卡
         panel.contentView = host
         MenuModel.shared.onDismiss = { [weak self] in self?.close() }
 

@@ -2,12 +2,28 @@
 import AppKit
 import SwiftUI
 
+/// 一行的滑动位移。每行一个独立对象：手指移动时只有这一行重画，
+/// 不会带着整个面板（所有玻璃模块、曲线、其他行）一起重算
+@MainActor
+final class RowSwipe: ObservableObject {
+    @Published var dx: CGFloat = 0
+}
+
 @MainActor
 final class MenuModel: ObservableObject {
     static let shared = MenuModel()
 
     @Published var apps: [BgApp] = []
-    @Published var offset: [pid_t: CGFloat] = [:]
+    private var swipes: [pid_t: RowSwipe] = [:]
+    private var lastDrag: TimeInterval = 0
+    /// 正在滑动：这期间暂停定时刷新，把主线程让给手势。按时间判断，手势被系统打断也不会卡在“滑动中”
+    var isSwiping: Bool { ProcessInfo.processInfo.systemUptime - lastDrag < 0.5 }
+
+    func swipe(_ pid: pid_t) -> RowSwipe {
+        if let s = swipes[pid] { return s }
+        let s = RowSwipe(); swipes[pid] = s
+        return s
+    }
     @Published var leaving = Set<pid_t>()
     @Published var toast: (text: String, recs: [QuitRecord])?
     @Published var sort: BgSort = BgSort(rawValue: UserDefaults.standard.string(forKey: "menuSort") ?? "") ?? .recent {
@@ -26,7 +42,9 @@ final class MenuModel: ObservableObject {
         }
     }
 
-    private let sampler = ProcSampler()
+    private let sampler = ProcSampler()      // 只在 sampleQueue 上用
+    private let sampleQueue = DispatchQueue(label: "TabDeck.menu.sample", qos: .userInitiated)
+    private var sampling = false
     private var timer: Timer?
     private var scrollMonitor: Any?
     private var swipeTarget: pid_t?
@@ -50,7 +68,7 @@ final class MenuModel: ObservableObject {
         refresh()
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in if self?.isSwiping == false { self?.refresh() } }
         }
         if scrollMonitor == nil {
             scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
@@ -63,29 +81,45 @@ final class MenuModel: ObservableObject {
     func disappear() {
         timer?.invalidate(); timer = nil
         if let m = scrollMonitor { NSEvent.removeMonitor(m); scrollMonitor = nil }
-        offset = [:]
+        swipes = [:]; raw = [:]
     }
 
     func refresh() {
-        let running = Activity.userApps()
-        let pids = running.map(\.processIdentifier)
-        let stats = sampler.sample(apps: pids)
+        // 先用已有数据立刻显示，再到后台扫描进程和窗口（要几到几十毫秒，放主线程会掉帧）
+        if Set(apps.map(\.pid)) != Set(Activity.userApps().map(\.processIdentifier)) { rebuild(stats: nil, counts: nil) }
+        guard !sampling else { return }
+        sampling = true
+        let pids = apps.map(\.pid)
+        sampleQueue.async { [sampler] in
+            let stats = sampler.sample(apps: pids)
+            let counts = Windows.windowCounts(pids: pids)
+            DispatchQueue.main.async { self.finishSampling(stats, counts) }
+        }
+    }
+
+    private func finishSampling(_ stats: [pid_t: ProcStats], _ counts: [pid_t: Int]) {
+        // 结果回来时手指还在滑：等滑完再更新列表，免得行在手指下面跳
+        if isSwiping {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.finishSampling(stats, counts) }
+            return
+        }
+        sampling = false
+        rebuild(stats: stats, counts: counts)
+    }
+
+    /// stats / counts 为 nil 时沿用上一次的数据。整个列表只发布一次
+    private func rebuild(stats: [pid_t: ProcStats]?, counts: [pid_t: Int]?) {
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let old = Dictionary(apps.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a })
-        let list = running.filter { !leaving.contains($0.processIdentifier) }.map { app in
-            let pid = app.processIdentifier
+        let list = Activity.userApps().filter { !leaving.contains($0.processIdentifier) }.map { app in
+            let pid = app.processIdentifier, o = old[pid]
             return BgApp(pid: pid, app: app, name: app.localizedName ?? "?", bundleID: app.bundleIdentifier,
-                         icon: app.icon ?? NSImage(size: .zero), windows: old[pid]?.windows ?? -1,
+                         icon: o?.icon ?? app.icon ?? NSImage(size: .zero),
+                         windows: counts.map { $0[pid] ?? o?.windows ?? -1 } ?? o?.windows ?? -1,
                          idle: pid == front ? 0 : Activity.shared.idleSeconds(app),
-                         stats: stats[pid] ?? ProcStats(), frontWindow: nil, isPrevious: pid == front)
+                         stats: stats?[pid] ?? o?.stats ?? ProcStats(), frontWindow: nil, isPrevious: pid == front)
         }
         apps = sorted(list)
-        DispatchQueue.global(qos: .userInitiated).async {
-            let counts = Windows.windowCounts(pids: pids)
-            DispatchQueue.main.async {
-                for i in self.apps.indices { self.apps[i].windows = counts[self.apps[i].pid] ?? 0 }
-            }
-        }
     }
 
     // MARK: 操作
@@ -138,19 +172,21 @@ final class MenuModel: ObservableObject {
     func drag(_ pid: pid_t, _ dx: CGFloat) {
         let protected = Prefs.shared.isProtected(apps.first { $0.pid == pid }?.bundleID)
         // 受保护的应用往右只能拉动一点点，有“拉不动”的手感
-        offset[pid] = (protected && dx > 0) ? dx * 0.25 : dx
+        lastDrag = ProcessInfo.processInfo.systemUptime
+        swipe(pid).dx = (protected && dx > 0) ? dx * 0.25 : dx
     }
 
     func release(_ pid: pid_t) {
         raw[pid] = nil
-        guard let a = apps.first(where: { $0.pid == pid }) else { offset[pid] = nil; return }
-        let dx = offset[pid] ?? 0
+        let s = swipe(pid)
+        guard let a = apps.first(where: { $0.pid == pid }) else { swipes[pid] = nil; return }
+        let dx = s.dx
         let protected = Prefs.shared.isProtected(a.bundleID)
         if dx > Self.threshold * (protected ? 0.25 : 1) && !protected {
-            withAnimation(.easeIn(duration: 0.18)) { offset[pid] = 460 }
+            withAnimation(.easeIn(duration: 0.18)) { s.dx = 460 }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
                 self.quit([a], label: "已退出 \(a.name)")
-                self.offset[pid] = nil
+                self.swipes[pid] = nil   // 不把 dx 归零，免得消失动画里又弹回来；应用没退成的话会用新的对象
             }
             return
         }
@@ -161,7 +197,7 @@ final class MenuModel: ObservableObject {
         } else if protected && dx >= Self.threshold * 0.25 {
             NSSound.beep()
         }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { offset[pid] = nil }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { s.dx = 0 }
     }
 
     /// 触控板两指横扫：横向为主时接管，纵向交给列表滚动
@@ -294,7 +330,7 @@ struct MenuPanel: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 2) {
                     ForEach(m.apps) { a in
-                        AppRow(a: a, m: m, protected: prefs.isProtected(a.bundleID), idleLimit: max(prefs.idleHours, 0.5) * 3600)
+                        AppRow(a: a, m: m, swipe: m.swipe(a.pid), protected: prefs.isProtected(a.bundleID), idleLimit: max(prefs.idleHours, 0.5) * 3600)
                             .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.9))))
                     }
                 }
@@ -402,42 +438,38 @@ struct MenuActions {
     let openSettings: () -> Void
 }
 
+/// 一行：外层只负责滑动位移和露出的提示，内容在 AppRowContent 里，滑动时不会重建
 struct AppRow: View {
     let a: BgApp
-    @ObservedObject var m: MenuModel
+    let m: MenuModel                       // 不观察：数据由外面传进来，滑动只看 swipe
+    @ObservedObject var swipe: RowSwipe
     let protected: Bool
     let idleLimit: TimeInterval
-    @State private var hover = false
 
     var body: some View {
-        let dx = m.offset[a.pid] ?? 0
+        let dx = swipe.dx
         let progress = min(1, max(0, abs(dx) - 24) / (MenuModel.threshold - 24))
-        ZStack {
-            // 滑开后露出的“退出”提示
-            // 右滑露出左边的“退出”，左滑露出右边的“保护”
-            HStack {
-                if dx > 0 { hint(protected ? "lock.fill" : "xmark.circle.fill", protected ? "已保护" : "退出",
-                                 protected ? .secondary : .red, progress) }
-                Spacer()
-                if dx < 0 { hint(protected ? "lock.open.fill" : "lock.fill", protected ? "取消保护" : "保护", accent, progress) }
+        AppRowContent(a: a, m: m, protected: protected, idleLimit: idleLimit, swiping: dx != 0)
+            .equatable()
+            .offset(x: dx)
+            .gesture(DragGesture(minimumDistance: 6)
+                .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) { m.drag(a.pid, v.translation.width) } }
+                .onEnded { _ in m.release(a.pid) })
+            .background {
+                // 右滑露出左边的“退出”，左滑露出右边的“保护”。一直都在、只改透明度，滑动时不触发重新排版
+                HStack {
+                    hint(protected ? "lock.fill" : "xmark.circle.fill", protected ? "已保护" : "退出",
+                         protected ? .secondary : .red, dx > 0 ? progress : 0)
+                    Spacer()
+                    hint(protected ? "lock.open.fill" : "lock.fill", protected ? "取消保护" : "保护", accent, dx < 0 ? progress : 0)
+                }
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background((dx > 0 ? (protected ? Color.secondary : Color.red) : accent).opacity(0.30 * progress))
+                .accessibilityHidden(true)
             }
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill((dx > 0 ? (protected ? Color.secondary : Color.red) : accent).opacity(0.30 * progress)))
-
-            row
-                .offset(x: dx)
-                .gesture(DragGesture(minimumDistance: 6)
-                    .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) { m.drag(a.pid, v.translation.width) } }
-                    .onEnded { _ in m.release(a.pid) })
-        }
-        .frame(height: 44)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .onHover { h in
-            hover = h
-            if h { m.hovered = a.pid } else if m.hovered == a.pid { m.hovered = nil }
-        }
+            .frame(height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func hint(_ symbol: String, _ text: String, _ color: Color, _ p: CGFloat) -> some View {
@@ -450,6 +482,22 @@ struct AppRow: View {
         .opacity(Double(p))
         .scaleEffect(0.8 + 0.2 * p)
     }
+}
+
+struct AppRowContent: View, Equatable {
+    let a: BgApp
+    let m: MenuModel
+    let protected: Bool
+    let idleLimit: TimeInterval
+    let swiping: Bool
+    @State private var hover = false
+
+    nonisolated static func == (l: Self, r: Self) -> Bool {
+        l.a.pid == r.a.pid && l.a.name == r.a.name && l.a.icon === r.a.icon && l.a.windows == r.a.windows
+            && l.a.isPrevious == r.a.isPrevious && l.a.idle == r.a.idle && l.a.stats.memory == r.a.stats.memory
+            && l.a.stats.cpu == r.a.stats.cpu && l.a.stats.gpu == r.a.stats.gpu
+            && l.protected == r.protected && l.idleLimit == r.idleLimit && l.swiping == r.swiping
+    }
 
     private func metric(_ k: String, _ v: Double, warn: Double) -> some View {
         Text(String(format: "%@ %.0f%%", k, v))
@@ -457,12 +505,12 @@ struct AppRow: View {
     }
 
     private var rowFill: Color {
-        if (m.offset[a.pid] ?? 0) != 0 { return Color(nsColor: .windowBackgroundColor) }   // 拖动时是一张实心卡片
+        if swiping { return Color(nsColor: .windowBackgroundColor) }   // 拖动时是一张实心卡片
         if hover { return Color.primary.opacity(0.07) }
         return a.isPrevious ? accent.opacity(0.16) : .clear
     }
 
-    private var row: some View {
+    var body: some View {
         HStack(spacing: 10) {
             Image(nsImage: a.icon).resizable().frame(width: 28, height: 28)
                 .opacity(a.windows == 0 ? 0.65 : 1)
@@ -503,6 +551,10 @@ struct AppRow: View {
         .contentShape(Rectangle())
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(rowFill))
         .animation(.easeOut(duration: 0.12), value: hover)
+        .onHover { h in
+            hover = h
+            if h { m.hovered = a.pid } else if m.hovered == a.pid { m.hovered = nil }
+        }
         .onTapGesture { m.switchTo(a) }
         .contextMenu {
             Button("切换到 \(a.name)") { m.switchTo(a) }
