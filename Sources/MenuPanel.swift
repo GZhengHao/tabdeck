@@ -248,6 +248,7 @@ struct MenuPanel: View {
         VStack(alignment: .leading, spacing: Self.gap) {
             header
             if !perms.accessibility { permissionBanner }
+            UpdateBanner()
             SystemOverview(sys: sys, apps: m.apps, onSort: { m.sort = $0 })
             quickClean
             appList
@@ -430,6 +431,30 @@ struct CleanModule: View {
         .buttonStyle(.plain)
         .liquid(RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: true)
         .disabled(!on)
+    }
+}
+
+/// 有新版本时才出现的一条提示
+struct UpdateBanner: View {
+    @ObservedObject var updater = Updater.shared
+
+    var body: some View {
+        if let v = updater.latestVersion {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(accent)
+                Text(text(v)).font(.caption).lineLimit(2)
+                Spacer()
+                Button(updater.isBusy ? "更新中…" : "更新") { Task { await updater.installLatest() } }
+                    .glassButton().controlSize(.small).disabled(updater.isBusy)
+            }
+            .padding(12)
+            .liquid(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private func text(_ v: String) -> String {
+        if case .failed(let m) = updater.state { return m }
+        return "新版本 \(v) 可用，更新后自动重启"
     }
 }
 

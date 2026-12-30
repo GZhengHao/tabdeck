@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rules.start()
         idle.onOpenManager = { [weak self] in self?.manager.show() }
         idle.start()
+        Updater.shared.start()
     }
 
     func applicationWillTerminate(_ n: Notification) {

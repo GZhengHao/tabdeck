@@ -5,6 +5,7 @@ import ServiceManagement
 
 struct SettingsView: View {
     @ObservedObject var prefs = Prefs.shared
+    @ObservedObject var updater = Updater.shared
     @ObservedObject var perms: PermissionState
     var onPauseTap: (Bool) -> Void
 
@@ -48,8 +49,37 @@ struct SettingsView: View {
                 Toggle("菜单栏显示运行中的应用数量", isOn: $prefs.menuBarCount)
                 LoginToggle()
             }
+            Section("更新") {
+                Toggle("自动检查更新", isOn: $updater.autoCheck)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("当前版本 \(updater.currentVersion)")
+                        if let t = updateStatus { Text(t).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    if updater.isBusy { ProgressView().controlSize(.small) }
+                    if case .failed = updater.state { Button("打开发布页") { NSWorkspace.shared.open(Updater.releasePage) } }
+                    if updater.latestVersion != nil {
+                        Button("更新并重启") { Task { await updater.installLatest() } }
+                            .buttonStyle(.borderedProminent).disabled(updater.isBusy)
+                    } else {
+                        Button("检查更新") { Task { await updater.check(userInitiated: true) } }.disabled(updater.isBusy)
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
+    }
+
+    private var updateStatus: String? {
+        switch updater.state {
+        case .checking: return "正在检查…"
+        case .downloading: return "正在下载…"
+        case .installing: return "正在安装，马上重启…"
+        case .upToDate: return "已是最新版本"
+        case .failed(let m): return m
+        case .idle: return updater.latestVersion.map { "新版本 \($0) 可用" }
+        }
     }
 
     private func permRow(_ name: String, ok: Bool, why: String, action: @escaping () -> Void) -> some View {

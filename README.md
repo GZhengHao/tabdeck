@@ -43,6 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/GZhengHao/tabdeck/main/install.sh |
 - 内存压力过高时提醒，并告诉你是谁占得最多
 - 闲置提醒，可选自动退出“闲置且没有窗口”的应用
 - 保护名单、排除名单，登录时自动启动
+- 检查更新：有新版本时在菜单栏面板提示，点一下就更新并重启（设置里可关闭自动检查）
 
 ## 自己编译 / Build from source
 
